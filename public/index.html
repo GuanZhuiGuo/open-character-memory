@@ -18,7 +18,7 @@
   </section>
   <div id="loginOverlay" class="modal-backdrop login-backdrop">
     <div class="modal login-modal">
-      <div class="brand-mark" aria-hidden="true">M</div>
+      <div class="brand-mark" aria-hidden="true"><i data-lucide="layers"></i></div>
       <h1>记忆 Agent 工作台</h1>
       <div class="segmented auth-mode-switch" role="tablist" aria-label="登录方式">
         <button class="active" type="button" data-auth-mode="user">用户登录</button>
@@ -57,7 +57,7 @@
   <div id="app" class="app-shell hidden">
     <aside class="sidebar">
       <div class="brand">
-        <span class="brand-mark small">M</span>
+        <span class="brand-mark small" aria-hidden="true"><i data-lucide="layers"></i></span>
         <span class="brand-copy"><span>记忆 Agent</span></span>
       </div>
       <nav id="managementNav" class="nav-list" data-portal-nav="management" aria-label="管理端导航">
@@ -119,13 +119,20 @@
           <div class="chat-layout">
             <aside class="conversation-panel">
               <div class="panel-toolbar">
-                <strong>对话</strong>
+                <strong>最近对话</strong>
+                <button id="closeConversationList" type="button" class="icon-button" aria-label="收起对话列表"><i data-lucide="x"></i></button>
                 <button id="newConversationButton" class="icon-button" title="新建对话" aria-label="新建对话"><i data-lucide="square-pen"></i></button>
               </div>
+              <label class="history-search">
+                <i data-lucide="search"></i>
+                <input id="conversationSearch" type="search" placeholder="搜索对话" aria-label="搜索对话标题和最近一条消息" autocomplete="off">
+              </label>
               <div id="conversationList" class="conversation-list"></div>
             </aside>
+            <dialog id="historySheet" aria-label="最近对话"></dialog>
             <section class="chat-panel">
               <div class="chat-header">
+                <button id="openConversationList" type="button" class="icon-button" aria-label="最近对话" aria-controls="historySheet" aria-haspopup="dialog"><i data-lucide="panel-left"></i></button>
                 <div class="agent-identity">
                   <span id="agentAvatar" class="avatar">L</span>
                   <div><strong id="chatAgentName">林晚</strong><small id="chatAgentDescription">陪伴型角色</small></div>

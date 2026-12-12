@@ -718,6 +718,9 @@ function renderAgentHeader() {
 }
 
 async function switchContext() {
+  $('#conversationSearch').value = '';
+  state.conversations = [];
+  $('#conversationList').replaceChildren();
   clearChatView();
   state.currentConversationId = '';
   state.previousConversationId = '';
@@ -758,18 +761,25 @@ async function loadConversations({ openCurrent = true } = {}) {
 
 function renderConversations() {
   const root = $('#conversationList');
-  if (!state.conversations.length) {
-    root.innerHTML = emptyState('message-square-dashed', '暂无对话');
+  const query = $('#conversationSearch').value.trim().toLocaleLowerCase();
+  const matches = query ? state.conversations.filter(({ title, last_message }) =>
+    [title, last_message].some((text) => text?.toLocaleLowerCase().includes(query))
+  ) : state.conversations;
+  if (!matches.length) {
+    root.innerHTML = emptyState('message-square-dashed', query ? '没有匹配的对话' : '暂无对话');
     refreshIcons();
     return;
   }
-  root.innerHTML = state.conversations.map((conversation) => `
+  root.innerHTML = matches.map((conversation) => `
     <button class="conversation-item ${conversation.id === state.currentConversationId ? 'active' : ''}" data-conversation-id="${conversation.id}">
       <strong>${escapeHtml(conversation.title)}</strong>
       <time>${formatDate(conversation.updated_at)}</time>
       <span>${escapeHtml(conversation.last_message || '暂无消息')}</span>
     </button>`).join('');
-  $$('[data-conversation-id]', root).forEach((button) => button.addEventListener('click', () => openConversation(button.dataset.conversationId)));
+  $$('[data-conversation-id]', root).forEach((button) => button.addEventListener('click', () => {
+    $('#historySheet').close();
+    openConversation(button.dataset.conversationId);
+  }));
 }
 
 function renderWelcome() {
@@ -777,9 +787,49 @@ function renderWelcome() {
   state.messages = [];
   state.extractionStatus = null;
   const agent = currentAgent();
-  const user = currentUser();
   $('#messageList').innerHTML = `
-    <div class="message-row assistant"><span class="message-avatar" style="background:${escapeHtml(agent?.avatar_color || '#2563eb')}">${escapeHtml(agent?.name?.slice(0, 1) || '角')}</span><div class="message-body"><div class="message-bubble markdown-body">${renderMarkdown(agent?.greeting || '今天想聊什么？')}</div></div></div>`;
+    <div class="welcome">
+      <svg viewBox="0 0 184 146" class="welcome-art" aria-hidden="true">
+        <defs>
+          <linearGradient id="memorySpine" x2=".45" y2="1">
+            <stop stop-color="#75caff"/><stop offset="1" stop-color="#0057c3"/>
+          </linearGradient>
+          <linearGradient id="memoryPage" x2="0.4" y2="1">
+            <stop stop-color="white"/><stop offset="1" stop-color="#eaf4ff"/>
+          </linearGradient>
+        </defs>
+        <g transform="rotate(-19 85 78)">
+          <rect x="39" y="24" rx="15" width="85" height="101" fill="url(#memorySpine)"/>
+          <path d="M51 26v96" stroke="white" stroke-opacity=".44" stroke-width="2"/>
+        </g>
+        <rect x="55" y="17" rx="15" width="83" height="104" fill="#b8ddff" stroke="#eaf6ff"/>
+        <g transform="rotate(12 106 78)">
+          <rect x="65" y="25" rx="15" width="84" height="104" fill="url(#memoryPage)" stroke="#b3d5f4"/>
+          <path d="M83 89h47m-47 12h32" stroke="#accbea" stroke-width="4" stroke-linecap="round"/>
+          <g fill="url(#memorySpine)">
+            <path d="M84 57a12 12 0 0 1 12-12h21a12 12 0 0 1 12 12v4a12 12 0 0 1-12 12h-15l-11 7v-8a12 12 0 0 1-7-11Z"/>
+          </g>
+          <g fill="white"><circle cx="99" cy="59" r="2"/><circle cx="107" cy="59" r="2"/><circle cx="115" cy="59" r="2"/></g>
+        </g>
+      </svg>
+      <h3>与${escapeHtml(agent?.name || '角色')}对话</h3>
+      <div class="markdown-body">${renderMarkdown(agent?.greeting || '今天想聊什么？')}</div>
+      <div class="welcome-prompts">
+        <button type="button" data-prompt="我想和你分享今天发生的一件事。"><i data-lucide="sun"></i>聊聊今天</button>
+        <button type="button" data-prompt="关于我，你还记得些什么？"><i data-lucide="history"></i>回顾记忆</button>
+        <button type="button" data-prompt="我想和你一起做个计划，目标是"><i data-lucide="calendar-days"></i>一起做计划</button>
+      </div>
+    </div>`;
+  $$('[data-prompt]', $('#messageList')).forEach((button) => button.addEventListener('click', () => {
+    const input = $('#messageInput');
+    if (input.disabled) return;
+    if (!input.value) {
+      input.value = button.dataset.prompt;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    input.focus();
+  }));
+  refreshIcons();
   secureRenderedLinks($('#messageList'));
   renderExtractionStatus();
   loadUnlockedCatalog().catch(() => {});
@@ -2043,7 +2093,7 @@ function buildGraphNetwork(graph) {
   const edges = [];
   const nodeDetails = new Map();
   const visibleNodeIds = new Set();
-  const inactiveColor = { background: '#f1f5f9', border: '#94a3b8', highlight: { background: '#e2e8f0', border: '#64748b' } };
+  const inactiveColor = { background: '#f5f5f7', border: '#94a3b8', highlight: { background: '#e5e5ea', border: '#616167' } };
   const eventEntityLinks = new Map();
   const relatedEventsByEntity = new Map();
   const relatedEntitiesByEvent = new Map();
@@ -2085,7 +2135,7 @@ function buildGraphNetwork(graph) {
       visibleNodeIds.add(id);
       nodes.push({
         id, label: graphNodeLabel(entity.canonical_name), shape: 'dot', size: 22,
-        color: entity.status === 'active' ? { background: '#eaf2ff', border: '#3b82f6', highlight: { background: '#dbeafe', border: '#1d4ed8' } } : inactiveColor,
+        color: entity.status === 'active' ? { background: '#eaf2ff', border: '#2784d9', highlight: { background: '#dbeafe', border: '#004f9f' } } : inactiveColor,
         font: { color: '#1e3a5f', size: 13, face: '-apple-system' }, borderWidth: 2,
         title: `${entity.canonical_name}\n${entity.entity_type}`
       });
@@ -2104,8 +2154,8 @@ function buildGraphNetwork(graph) {
       nodes.push({
         id, label: graphNodeLabel(event.title), shape: 'box', margin: 12,
         color: event.status === 'active' ? (event.memory_space === 'shared_story'
-          ? { background: '#7c3aed', border: '#6d28d9', highlight: { background: '#6d28d9', border: '#5b21b6' } }
-          : { background: '#2563eb', border: '#1d4ed8', highlight: { background: '#1d4ed8', border: '#1e40af' } }) : inactiveColor,
+          ? { background: '#6449c8', border: '#6d28d9', highlight: { background: '#6d28d9', border: '#5b21b6' } }
+          : { background: '#0066cc', border: '#004f9f', highlight: { background: '#004f9f', border: '#003d7b' } }) : inactiveColor,
         font: { color: event.status === 'active' ? '#ffffff' : '#475569', size: 13, face: '-apple-system', bold: { color: '#ffffff' } },
         borderWidth: 1.5, title: `${event.title}\n${event.summary}`
       });
@@ -2185,10 +2235,10 @@ function buildGraphNetwork(graph) {
     ...edge,
     arrows: { to: { enabled: true, scaleFactor: 0.55 } },
     color: edge.status === 'active'
-      ? { color: '#8aa5cc', highlight: '#2563eb', hover: '#4f7fc4' }
+      ? { color: '#8aa5cc', highlight: '#0066cc', hover: '#4f7fc4' }
       : { color: '#cbd5e1', highlight: '#94a3b8', hover: '#94a3b8' },
     dashes: edge.status !== 'active', width: 1.2,
-    font: { color: '#64748b', size: 9, background: '#ffffff', strokeWidth: 0, align: 'middle' },
+    font: { color: '#616167', size: 9, background: '#ffffff', strokeWidth: 0, align: 'middle' },
     smooth: { enabled: true, type: 'dynamic', roundness: 0.3 }
   }));
   state.graphNetwork = new window.vis.Network(canvas, {
@@ -4485,7 +4535,24 @@ $('#agentSelect').addEventListener('change', async (event) => { state.currentAge
 $('#memoryUserSelect').addEventListener('change', async (event) => { state.currentUserId = event.target.value; await switchContext(); });
 $('#memoryAgentSelect').addEventListener('change', async (event) => { state.currentAgentId = event.target.value; await switchContext(); });
 $('#usersAddButton').addEventListener('click', addUser);
+// Keep the same conversation list, search state and listeners in both layouts.
+const historySheet = $('#historySheet');
+$('#openConversationList').addEventListener('click', () => {
+  historySheet.append($('.conversation-panel'));
+  historySheet.showModal();
+});
+historySheet.addEventListener('close', () => {
+  if (!historySheet.open) historySheet.before($('.conversation-panel'));
+});
+historySheet.addEventListener('click', (event) => {
+  if (event.target === historySheet) historySheet.close();
+});
+window.matchMedia('(max-width: 720px)').addEventListener('change', () => historySheet.close());
+$('#closeConversationList').addEventListener('click', () => historySheet.close());
+$('#conversationSearch').addEventListener('input', renderConversations);
 $('#newConversationButton').addEventListener('click', () => {
+  historySheet.close();
+  $('#conversationSearch').value = '';
   clearChatView();
   if (state.currentConversationId) state.previousConversationId = state.currentConversationId;
   state.currentConversationId = '';
