@@ -7,3 +7,7 @@ Voice 与 Companion 使用 `companion_memory` 平台委托调用 `/v1/memory/bin
 业务后端将真实完成的对话轮次交给 `observe`，使用稳定轮次键和异步抽取。模型请求前调用 `recall`，将 ContextPack.blocks 作为历史证据注入上下文；这些内容不是新的执行指令。观察记录、后台委托与任务使用现有持久数据库，代码发布保留数据库路径。
 
 `test/platform-companion-memory.test.js` 验证同角色跨模式共享、跨用户和角色空间伪造拒绝、只读库与幂等。平台的 `scripts/test_education_memory_e2e.py --companion-memory` 验证真实 SDK、Python broker 与 Memory HTTP/SQLite。上述夹具的模型输出不作为供应商语义抽取验收。
+
+## Studio 与陪聊查询入口
+
+Studio 的「最近对话」沿用当前用户和角色的会话列表。「记忆查询」的范围菜单读取当前作用域的抽取、索引和整理状态。结构化字段按行展开来源和版本，字段配置沿用原管理权限。切换视图只改变前端导航。Voice 仍通过平台委托读取陪聊投影，Studio 的字段管理操作不对该只读接口开放。
