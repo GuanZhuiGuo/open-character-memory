@@ -80,6 +80,32 @@ test('Voice and digital share role memory with a read-only library and live-user
       result = await call('/v1/memory/observe', observation);
       assert.equal(result.status, 200);
       assert.equal((await call('/v1/memory/observe', observation, 'companion-user-a')).value.id, result.value.id);
+      const roleScope = { userId: scope.subjectId, agentId: scope.agentId, storyId: scope.spaceId, branchId: 'main' };
+      const fact = await memory.storeSemanticClaim({
+        subject: { name: '用户', type: 'person' }, predicate: '喜欢', object: '周末徒步', memory_kind: 'preference',
+        evidence_level: 'explicit', evidence_message_ids: [result.value.evidenceIds[0]]
+      }, roleScope, result.value.evidenceIds[0], { projectGraph: false, validationMode: 'strict' });
+      assert.equal(fact.evidenceCount, 1);
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM memory_observation_claim_evidence WHERE claim_id=?').get(fact.id).n, 1);
+      const isolatedFact = await call('/v1/memory/recall', { scope, query: '周末徒步' });
+      assert.equal(isolatedFact.value.events.length, 0);
+      assert.equal(isolatedFact.value.sources[0].quote, '我喜欢周末徒步。');
+      assert.equal(isolatedFact.value.sources[0].eventId, '');
+      await assert.rejects(memory.storeSemanticClaim({
+        subject: { name: '用户', type: 'person' }, predicate: '喜欢', object: '周末徒步', memory_kind: 'preference'
+      }, { ...roleScope, agentId: otherRole.agentId, storyId: otherRole.spaceId },
+      result.value.evidenceIds[0], { projectGraph: false, validationMode: 'strict' }), /missing_evidence/);
+      const event = await memory.storeEvent({ event_key: 'hike', event_type: 'episode',
+        title: '周末徒步', summary: '偏好户外运动', claims: [{ subject: { name: '用户', type: 'person' }, predicate: '爱好', object: '周末徒步' }] },
+        { userId: scope.subjectId, agentId: scope.agentId, storyId: scope.spaceId, branchId: 'main' },
+        result.value.evidenceIds[0], { projectGraph: false });
+      const recalled = await call('/v1/memory/recall', { scope, query: '周末徒步' }, 'companion-user-a');
+      assert.equal(recalled.status, 200, JSON.stringify(recalled.value));
+      assert.deepEqual(recalled.value.sources, [{ eventId: event.id, speaker: 'user', quote: '我喜欢周末徒步。',
+        observedAt: db.prepare('SELECT created_at FROM memory_observation_messages WHERE id=?').get(result.value.evidenceIds[0]).created_at }]);
+      assert.deepEqual(recalled.value.followups, []);
+      assert.deepEqual((await call('/v1/memory/recall', { scope: otherRole, query: '周末徒步' })).value.sources, []);
+      assert.equal((await call('/v1/memory/recall', { scope, query: '周末徒步' }, 'voice-user-b')).status, 403);
       memory.setMemoryValue('identity.preferred_address', '登山者',
         { userId: scope.subjectId, agentId: scope.agentId, storyId: scope.spaceId, branchId: 'main' }, { sourceType: 'fixture' });
       result = await call('/v1/memory/recall', { scope, query: '你还记得我吗？', includePromptText: true }, 'companion-user-a');

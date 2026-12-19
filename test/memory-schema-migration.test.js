@@ -39,6 +39,9 @@ test('existing SQLite data receives additive Headless Memory columns without rep
       db.exec('ALTER TABLE retrieval_profiles DROP COLUMN granularity_router_mode');
       db.exec('ALTER TABLE retrieval_profiles DROP COLUMN context_filter_mode');
       db.exec('DROP INDEX idx_claims_kind_phase');
+      db.exec('DROP VIEW all_claim_evidence');
+      db.exec('DROP TABLE memory_observation_claim_evidence');
+      db.exec('DROP TABLE memory_suppressed_sources');
       db.exec('DROP TABLE claim_evidence');
       db.exec('ALTER TABLE claims DROP COLUMN memory_kind');
       db.exec('ALTER TABLE claims DROP COLUMN state_phase');
@@ -69,6 +72,9 @@ test('existing SQLite data receives additive Headless Memory columns without rep
       if (!claims.some((item) => item.name === 'memory_space')) process.exit(19);
       if (!claims.some((item) => item.name === 'canonicality')) process.exit(20);
       if (!claimEvidence) process.exit(21);
+      db.prepare('SELECT * FROM all_claim_evidence LIMIT 1').get();
+      db.prepare('SELECT * FROM memory_suppressed_sources LIMIT 1').get();
+      if (db.prepare('PRAGMA foreign_key_check').all().length) process.exit(22);
       console.log(count);
       db.close();
     `);

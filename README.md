@@ -50,6 +50,8 @@ Studio API 提供 `GET /api/memory/readiness`、`GET/POST /api/memory/reviews`�
 
 统一平台部署通过 `configureMemoryMaintenanceRuntime({ capture, canRun, run })` 绑定宿主授权。启用 `PLATFORM_ENABLED` 时，宿主提供 `lib/platform.js` 中的 `capturePlatformJob`、只读 `hasPlatformJob` 和 `withPlatformJob`。后台授权与实际会话范围一起保存，缺授权时等待新的已登录对话。
 
+平台陪聊的原话节选可追溯至事件、独立声明或整理事项。服务在同一用户与角色空间内复查证据归属、撤回状态和记录时间。级联按当前问题选择待跟进事项，双工建连只考虑本人明确希望接续的事项。字段与兼容边界见[陪聊角色记忆](docs/platform-companion-memory.md)。
+
 ## Headless Memory Runtime
 
 新接入方使用 [`openapi/memory-v1.yaml`](openapi/memory-v1.yaml) 和 [`packages/sdk`](packages/sdk)；现有角色聊天、剧情、Trace 和每 X 轮抽取仍使用原 API，不需要迁移历史数据。
