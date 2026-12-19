@@ -386,7 +386,7 @@ function applyPortalUi() {
   document.body.dataset.portalMode = state.portalMode;
   $('#managementNav').classList.toggle('hidden', userMode);
   $('#userNav').classList.toggle('hidden', !userMode);
-  $$('[data-portal-mode]').forEach((button) => {
+  $$('button[data-portal-mode]').forEach((button) => {
     const active = button.dataset.portalMode === state.portalMode;
     button.classList.toggle('active', active);
     button.setAttribute('aria-selected', String(active));
@@ -710,7 +710,8 @@ function renderAgentHeader() {
   const agent = currentAgent();
   if (!agent) return;
   $('#chatAgentName').textContent = agent.name;
-  $('#chatAgentDescription').textContent = agent.description;
+  $('#chatAgentDescription').textContent = agent.description || '';
+  $('#messageInput').placeholder = `给${agent.name}发消息…`;
   $('#agentAvatar').textContent = agent.name.slice(0, 1);
   $('#agentAvatar').style.background = agent.avatar_color;
   const scene = sceneForAgent(agent);
@@ -718,6 +719,9 @@ function renderAgentHeader() {
 }
 
 async function switchContext() {
+  $('#conversationSearch').value = '';
+  state.conversations = [];
+  $('#conversationList').replaceChildren();
   clearChatView();
   state.currentConversationId = '';
   state.previousConversationId = '';
@@ -758,18 +762,25 @@ async function loadConversations({ openCurrent = true } = {}) {
 
 function renderConversations() {
   const root = $('#conversationList');
-  if (!state.conversations.length) {
-    root.innerHTML = emptyState('message-square-dashed', '暂无对话');
+  const query = $('#conversationSearch').value.trim().toLocaleLowerCase();
+  const matches = query ? state.conversations.filter(({ title, last_message }) =>
+    [title, last_message].some((text) => text?.toLocaleLowerCase().includes(query))
+  ) : state.conversations;
+  if (!matches.length) {
+    root.innerHTML = emptyState('message-square-dashed', query ? '没有匹配的对话' : '暂无对话');
     refreshIcons();
     return;
   }
-  root.innerHTML = state.conversations.map((conversation) => `
+  root.innerHTML = matches.map((conversation) => `
     <button class="conversation-item ${conversation.id === state.currentConversationId ? 'active' : ''}" data-conversation-id="${conversation.id}">
       <strong>${escapeHtml(conversation.title)}</strong>
       <time>${formatDate(conversation.updated_at)}</time>
       <span>${escapeHtml(conversation.last_message || '暂无消息')}</span>
     </button>`).join('');
-  $$('[data-conversation-id]', root).forEach((button) => button.addEventListener('click', () => openConversation(button.dataset.conversationId)));
+  $$('[data-conversation-id]', root).forEach((button) => button.addEventListener('click', () => {
+    $('#historySheet').close();
+    openConversation(button.dataset.conversationId);
+  }));
 }
 
 function renderWelcome() {
@@ -777,9 +788,81 @@ function renderWelcome() {
   state.messages = [];
   state.extractionStatus = null;
   const agent = currentAgent();
-  const user = currentUser();
   $('#messageList').innerHTML = `
-    <div class="message-row assistant"><span class="message-avatar" style="background:${escapeHtml(agent?.avatar_color || '#2563eb')}">${escapeHtml(agent?.name?.slice(0, 1) || '角')}</span><div class="message-body"><div class="message-bubble markdown-body">${renderMarkdown(agent?.greeting || '今天想聊什么？')}</div></div></div>`;
+    <div class="welcome">
+      <svg class="memory-lens" viewBox="0 0 400 240" fill="none" aria-hidden="true">
+        <defs>
+          <clipPath id="lensAperture"><circle cx="200" cy="110" r="100"/></clipPath>
+          <linearGradient id="lensSky" x2=".2" y2="1">
+            <stop stop-color="#376ece"/><stop offset=".22" stop-color="#779df7"/>
+            <stop offset=".45" stop-color="#beccff"/><stop offset=".57" stop-color="#f8d4e0"/>
+            <stop offset=".69" stop-color="#ffa790"/><stop offset="1" stop-color="#638ecf"/>
+          </linearGradient>
+          <linearGradient id="lensLake" x2=".25" y2="1">
+            <stop stop-color="#ffeac9"/><stop offset=".25" stop-color="#ffa091"/>
+            <stop offset=".61" stop-color="#ce8bc5"/><stop offset="1" stop-color="#784ba6"/>
+          </linearGradient>
+          <linearGradient id="lensNear" x2=".34" y2="1">
+            <stop stop-color="#659bfd"/><stop offset=".54" stop-color="#3453ab"/><stop offset=".94" stop-color="#472b78"/>
+          </linearGradient>
+          <radialGradient id="lensLight">
+            <stop stop-color="#fff2cb"/><stop offset=".4" stop-color="#ffe6c3" stop-opacity=".72"/><stop offset="1" stop-color="#fec5cf" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="lensRim" r="50%">
+            <stop offset=".7" stop-color="white" stop-opacity="0"/><stop offset=".88" stop-color="white" stop-opacity=".16"/>
+            <stop offset=".947" stop-color="#a5cbff" stop-opacity=".6"/><stop offset=".978" stop-color="#fafaff" stop-opacity=".94"/>
+            <stop offset="1" stop-color="#6899de" stop-opacity=".65"/>
+          </radialGradient>
+          <linearGradient id="lensGlint" x2=".32" y2="1">
+            <stop stop-color="white"/><stop offset=".43" stop-color="white" stop-opacity=".16"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+          </linearGradient>
+          <radialGradient id="lensShadow">
+            <stop stop-color="#6184c9" stop-opacity=".32"/><stop offset="1" stop-color="#91bcfb" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="lensOrbit">
+            <stop stop-color="#87a4f0" stop-opacity=".1"/><stop offset=".35" stop-color="#d6eeff"/>
+            <stop offset=".52" stop-color="white"/><stop offset=".84" stop-color="#bbc5fd"/><stop offset="1" stop-color="#faab91" stop-opacity=".2"/>
+          </linearGradient>
+        </defs>
+        <ellipse cx="200" cy="221" rx="95" ry="11" fill="url(#lensShadow)"/>
+        <g class="lens-float">
+          <ellipse cx="200" cy="110" rx="171" ry="37" transform="rotate(-17 200 110)" stroke="url(#lensOrbit)" stroke-width="1.2"/>
+          <g clip-path="url(#lensAperture)">
+            <path fill="url(#lensSky)" d="M100 10h200v200H100z"/>
+            <circle cx="221" cy="113" r="72" fill="url(#lensLight)"/>
+            <circle cx="221" cy="113" r="21" fill="#fffce8"/>
+            <path fill="#fff" opacity=".48" d="M108 85q54-14 93-9-63 4-82 12Zm147 16q33-8 58-4l-36 2Z"/>
+            <path fill="#d9a3cc" d="m124 115 35-15 14 3 17 9 30 13 56-19 43 9v23H118Z"/>
+            <path fill="#a788c9" d="m145 134 31-13 21 4 29-8 7 2 17-7 22-17 8-2 23 11v38Z"/>
+            <path fill="#7583d1" d="m96 77 18 8 12 10 20 13 8 3 20 12 43 14H95Z"/>
+            <path fill="url(#lensLake)" d="M100 133h200v80H100z"/>
+            <path stroke="#fff4dc" stroke-linecap="round" stroke-width="1.5" d="M195 134h51m-42 3h26m-14 3h24m-35 3h20m-13 4h22m-18 4h10m-19 6h14m-4 3h14m-10 5h5"/>
+            <path fill="#5564b4" d="m304 99-25 4-12 10-12 7-27 9 38 4-7 5-16 7 60-5Z"/>
+            <path fill="#2e589f" d="m97 108 34 9 18 11 35 6-30 7H99Z"/>
+            <path fill="url(#lensNear)" d="M87 121c58 11 52 23 90 28 35 5 22 12 4 18-8 4 3 10 48 17l62 46H95Z"/>
+            <path fill="#393c88" d="m307 123-24 8-17 15-19 8-12 13-38 15-54 18 165 15Z"/>
+            <path fill="#292363" d="m273 142 5 2 12-8 20 3-26 86-108-19 38-6 31-17Z"/>
+            <path stroke="#414579" opacity=".8" stroke-linecap="round" d="M164 79q4-1 6 3 2-5 6-5m-1-6q3 0 5 2 1-3 4-3"/>
+            <path fill="url(#lensGlint)" d="M118 89a86 86 0 0 1 145-46c-42-16-92 12-98 29s-54 72-47 17Z"/>
+            <path fill="url(#lensGlint)" opacity=".72" d="M123 74q9-36 61-54-32 3-55 33Z"/>
+            <circle cx="200" cy="110" r="100" fill="url(#lensRim)"/>
+            <path stroke="white" stroke-linecap="round" stroke-width="2.1" opacity=".65" d="M244 191q34-19 43-49M150 32q10-7 24-11"/>
+          </g>
+          <g transform="rotate(-17 200 110)">
+            <path d="M29 110a171 37 0 0 0 342 0" stroke="url(#lensOrbit)" stroke-width="1.6"/>
+            <circle cx="67" cy="133" r="4.7" fill="#7db8ff"/>
+            <circle cx="316" cy="137" r="3" fill="#ff9f88"/>
+            <circle cx="297" cy="80" r="2.5" fill="#a999f4"/>
+          </g>
+          <path fill="#a9b6ff" d="M87 52q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9Z"/>
+          <path fill="#f9ae93" d="M318 130q1 6 7 7-6 1-7 7-1-6-7-7 6-1 7-7Z"/>
+        </g>
+      </svg>
+      <h3>和${escapeHtml(agent?.name || '角色')}聊聊</h3>
+      <div class="markdown-body">${renderMarkdown(agent?.greeting || '今天想聊什么？')}</div>
+    </div>`;
+  $('#messageInput').placeholder = `给${agent?.name || '角色'}发消息…`;
+  refreshIcons();
   secureRenderedLinks($('#messageList'));
   renderExtractionStatus();
   loadUnlockedCatalog().catch(() => {});
@@ -977,6 +1060,8 @@ async function loadUnlockedCatalog() {
   state.props = props;
   const unlockedPlotCount = plots.filter((item) => ['unlocked', 'active', 'completed'].includes(item.user_status)).length;
   const unlockedPropCount = props.filter((item) => ['unlocked', 'active'].includes(item.user_status)).length;
+  $('#unlockedPropsCount').classList.toggle('hidden', !unlockedPropCount);
+  $('#unlockedPlotsCount').classList.toggle('hidden', !unlockedPlotCount);
   $('#unlockedPlotsCount').textContent = unlockedPlotCount;
   $('#unlockedPropsCount').textContent = unlockedPropCount;
 }
@@ -1053,6 +1138,7 @@ function clearChatView() {
   state.chatViewGeneration += 1;
   state.failedChatDraft = '';
   $('#messageInput').value = '';
+  $('#messageInput').style.height = '';
   updateMessageLength();
   setChatError();
 }
@@ -1200,6 +1286,7 @@ function navigate(page) {
   if (!isAdmin() && ['users', 'feedback'].includes(page)) page = 'chat';
   if (state.portalMode === 'user' && !Object.hasOwn(userPageTitles, page)) page = 'chat';
   state.page = page;
+  document.querySelectorAll('.tool-menu[open]').forEach((menu) => menu.open = false);
   $$('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.page === page));
   $$('.page').forEach((item) => item.classList.toggle('active', item.id === `page-${page}`));
   $('#pageTitle').textContent = (state.portalMode === 'user' ? userPageTitles : pageTitles)[page] || pageTitles[page];
@@ -1362,23 +1449,6 @@ function renderMemoryContext() {
   $('#memoryInstanceDescription').textContent = `${scene?.name || scenarioLabel(agent.scenario_type)}场景下的独立记忆实例`;
 }
 
-function renderMemoryCategories() {
-  const selected = $('#memoryCategoryFilter').value;
-  const counts = state.memoryValues.reduce((result, item) => {
-    result[item.category] = (result[item.category] || 0) + 1;
-    return result;
-  }, {});
-  const entries = [['', '全部记忆', state.memoryValues.length], ...Object.entries(counts).map(([name, count]) => [name, name, count])];
-  $('#memoryCategoryList').innerHTML = entries.map(([value, label, count]) => `
-    <button class="category-nav-item ${selected === value ? 'active' : ''}" data-memory-category="${escapeHtml(value)}">
-      <span>${escapeHtml(label)}</span><b>${count}</b>
-    </button>`).join('');
-  $$('[data-memory-category]').forEach((button) => button.addEventListener('click', () => {
-    $('#memoryCategoryFilter').value = button.dataset.memoryCategory;
-    renderMemoryValues();
-  }));
-}
-
 async function loadMemory() {
   renderMemoryContext();
   const requestGeneration = ++state.memoryLoadGeneration;
@@ -1422,16 +1492,16 @@ async function loadMemory() {
   $('#memoryFilters').classList.toggle('hidden', !valuesMode);
   $('#memorySearch').disabled = !valuesMode;
   $('#memoryCategoryFilter').disabled = !valuesMode;
-  $('#memoryCategoryList').classList.toggle('disabled', !valuesMode);
   if (state.memoryTab === 'values') {
     const values = await api(`/api/memory/values?${requestedScope}`);
     if (!currentRequest()) return;
     state.memoryValues = values;
-    const categories = [...new Set(state.memoryValues.map((item) => item.category))];
+    const categories = new Map();
+    for (const { category } of state.memoryValues) categories.set(category, (categories.get(category) || 0) + 1);
     const select = $('#memoryCategoryFilter');
     const old = select.value;
-    select.innerHTML = '<option value="">全部分类</option>' + categories.map((item) => `<option>${escapeHtml(item)}</option>`).join('');
-    select.value = categories.includes(old) ? old : '';
+    select.innerHTML = '<option value="">全部分类</option>' + [...categories].map(([key, count]) => `<option value="${escapeHtml(key)}">${escapeHtml(key)} (${count})</option>`).join('');
+    select.value = categories.has(old) ? old : '';
     renderMemoryValues();
   } else if (state.memoryTab === 'events') {
     const params = new URLSearchParams(requestedScope);
@@ -1484,7 +1554,7 @@ function renderUserStoryView() {
   $('#memoryUserView').innerHTML = `
     <header class="user-story-hero">
       <div class="story-portrait-pair"><span style="background:${escapeHtml(user?.avatar_color || '#2563eb')}">${escapeHtml(user?.display_name?.slice(0, 1) || '你')}</span><i data-lucide="sparkles"></i><span style="background:${escapeHtml(agent?.avatar_color || '#2563eb')}">${escapeHtml(agent?.name?.slice(0, 1) || '角')}</span></div>
-      <div><span class="eyebrow">OUR STORY</span><h3>${escapeHtml(address)}与${escapeHtml(agent?.name || '角色')}的故事</h3><p>那些被你确认、被时间留下的片段，会在这里继续生长。</p></div>
+      <div><span class="eyebrow">OUR STORY</span><h3>${escapeHtml(address)}与${escapeHtml(agent?.name || '角色')}的故事</h3><p>查看共同经历、彼此的约定和待办事项。</p></div>
       <span class="relationship-stage">${escapeHtml(stage)}</span>
     </header>
     <section class="relationship-ribbon" aria-label="关系状态">
@@ -1517,6 +1587,10 @@ function renderMemoryReadiness() {
   const index = readiness.index || {};
   const graph = readiness.graph || {};
   const waiting = Number(extraction.pending || 0) + Number(extraction.running || 0);
+  const issues = Number(extraction.failed || 0) + Number(graph.failed || 0);
+  const indicator = $('#memoryProcessState');
+  indicator.classList.toggle('memory-status-warning', issues > 0);
+  indicator.textContent = issues ? `${issues} 项处理异常` : waiting ? `${waiting} 项抽取中` : '';
   $('#memoryReadinessStrip').innerHTML = `
     <span><i data-lucide="save"></i>${Number(source.chatMessages || 0)} 条会话消息 · ${Number(source.observationMessages || 0)} 条接入原文</span>
     <span><i data-lucide="brain-circuit"></i>${waiting ? `${waiting} 项抽取处理中` : '抽取队列空闲'}${extraction.unextractedChatMessages ? ` · ${extraction.unextractedChatMessages} 条待抽取` : ''}</span>
@@ -1752,14 +1826,14 @@ function renderMemoryValue(item) {
     return '<span class="memory-empty-value">未设置</span>';
   }
   if (Array.isArray(item.value)) {
-    return `<div class="value-tags">${item.value.map((value) => `<span>${escapeHtml(value)}</span>`).join('')}</div>`;
+    return `<span class="value-tags">${item.value.map((value) => `<span>${escapeHtml(value)}</span>`).join('')}</span>`;
   }
   if (item.value && typeof item.value === 'object') {
     return `<code class="object-value">${escapeHtml(JSON.stringify(item.value))}</code>`;
   }
   if (item.valueType === 'number' && String(item.key).startsWith('relationship.')) {
     const score = Math.max(0, Math.min(100, Number(item.value) || 0));
-    return `<div class="score-value"><strong>${escapeHtml(item.value)}</strong><div><i style="width:${score}%"></i></div><span>/ 100</span></div>`;
+    return `<span class="score-value"><strong>${escapeHtml(item.value)}</strong><span class="scale"><i style="width:${score}%"></i></span><span>/ 100</span></span>`;
   }
   return `<strong class="plain-value">${escapeHtml(item.value)}</strong>`;
 }
@@ -1771,7 +1845,6 @@ function renderMemoryValues() {
     const haystack = `${item.key} ${item.label} ${formatValue(item.value)}`.toLowerCase();
     return (!query || haystack.includes(query)) && (!category || item.category === category);
   });
-  renderMemoryCategories();
   metrics([
     ['生效字段', state.memoryValues.length],
     ['每轮注入', state.memoryValues.filter((item) => item.pinned).length],
@@ -1783,17 +1856,27 @@ function renderMemoryValues() {
     (result[item.category] ||= []).push(item);
     return result;
   }, {});
+  const icons = { '身份与称呼': 'contact', '回复契约': 'messages-square', '关系状态': 'heart', '用户画像': 'user-round' };
   $('#memoryContent').innerHTML = filtered.length ? `<div class="memory-groups">${Object.entries(grouped).map(([categoryName, items]) => `
     <section class="memory-group">
-      <header><div><span class="group-icon"><i data-lucide="folder-kanban"></i></span><h4>${escapeHtml(categoryName)}</h4></div><span>${items.length} 个字段</span></header>
+      <header><i data-lucide="${Object.hasOwn(icons, categoryName) ? icons[categoryName] : 'bookmark'}"></i><h4>${escapeHtml(categoryName)}</h4></header>
       <div class="memory-records">${items.map((item) => `
         <article class="memory-record">
-          <div class="memory-field"><div><strong>${escapeHtml(item.label)}</strong>${item.pinned ? '<span class="badge blue">每轮注入</span>' : ''}</div><code>${escapeHtml(item.key)}</code></div>
-          <div class="memory-current-value">${renderMemoryValue(item)}</div>
-          <div class="memory-provenance"><span>${escapeHtml(sourceLabel(item.sourceType))}</span><small>${item.version ? `v${item.version} · ${formatDate(item.updatedAt)}` : '尚未产生用户版本'}</small></div>
-          <div class="memory-record-meta"><span class="badge">${escapeHtml(item.valueType)}</span>${isAdmin() ? `<button class="icon-button bordered edit-memory" data-key="${escapeHtml(item.key)}" title="编辑记忆" aria-label="编辑${escapeHtml(item.label)}"><i data-lucide="pencil"></i></button>` : '<span class="badge">只读</span>'}</div>
+          <details>
+            <summary>
+              <span class="memory-field">${escapeHtml(item.label)}</span>
+              <span class="memory-current-value">${renderMemoryValue(item)}</span>
+              <i data-lucide="chevron-right"></i>
+            </summary>
+            <div class="memory-provenance">
+              <span>${escapeHtml(sourceLabel(item.sourceType))} · ${item.version ? `版本 ${item.version} · ${formatDate(item.updatedAt)}` : '尚未写入'}</span>
+              <code>${escapeHtml(item.key)}</code><span>${escapeHtml(item.valueType)}</span>
+              ${item.pinned ? '<span>每轮注入</span>' : ''}
+            </div>
+          </details>
+          ${isAdmin() ? `<button class="icon-button edit-memory" data-key="${escapeHtml(item.key)}" title="编辑记忆" aria-label="编辑${escapeHtml(item.label)}"><i data-lucide="pencil"></i></button>` : ''}
         </article>`).join('')}</div>
-    </section>`).join('')}</div>` : emptyState('database-zap', '没有匹配的记忆');
+    </section>`).join('')}</div>` : emptyState('search', '没有匹配的记忆');
   $$('.edit-memory').forEach((button) => button.addEventListener('click', () => editMemory(button.dataset.key)));
   refreshIcons();
 }
@@ -2043,7 +2126,7 @@ function buildGraphNetwork(graph) {
   const edges = [];
   const nodeDetails = new Map();
   const visibleNodeIds = new Set();
-  const inactiveColor = { background: '#f1f5f9', border: '#94a3b8', highlight: { background: '#e2e8f0', border: '#64748b' } };
+  const inactiveColor = { background: '#f5f5f7', border: '#94a3b8', highlight: { background: '#e5e5ea', border: '#616167' } };
   const eventEntityLinks = new Map();
   const relatedEventsByEntity = new Map();
   const relatedEntitiesByEvent = new Map();
@@ -2085,7 +2168,7 @@ function buildGraphNetwork(graph) {
       visibleNodeIds.add(id);
       nodes.push({
         id, label: graphNodeLabel(entity.canonical_name), shape: 'dot', size: 22,
-        color: entity.status === 'active' ? { background: '#eaf2ff', border: '#3b82f6', highlight: { background: '#dbeafe', border: '#1d4ed8' } } : inactiveColor,
+        color: entity.status === 'active' ? { background: '#eaf2ff', border: '#2784d9', highlight: { background: '#dbeafe', border: '#004f9f' } } : inactiveColor,
         font: { color: '#1e3a5f', size: 13, face: '-apple-system' }, borderWidth: 2,
         title: `${entity.canonical_name}\n${entity.entity_type}`
       });
@@ -2104,8 +2187,8 @@ function buildGraphNetwork(graph) {
       nodes.push({
         id, label: graphNodeLabel(event.title), shape: 'box', margin: 12,
         color: event.status === 'active' ? (event.memory_space === 'shared_story'
-          ? { background: '#7c3aed', border: '#6d28d9', highlight: { background: '#6d28d9', border: '#5b21b6' } }
-          : { background: '#2563eb', border: '#1d4ed8', highlight: { background: '#1d4ed8', border: '#1e40af' } }) : inactiveColor,
+          ? { background: '#6449c8', border: '#6d28d9', highlight: { background: '#6d28d9', border: '#5b21b6' } }
+          : { background: '#0066cc', border: '#004f9f', highlight: { background: '#004f9f', border: '#003d7b' } }) : inactiveColor,
         font: { color: event.status === 'active' ? '#ffffff' : '#475569', size: 13, face: '-apple-system', bold: { color: '#ffffff' } },
         borderWidth: 1.5, title: `${event.title}\n${event.summary}`
       });
@@ -2185,10 +2268,10 @@ function buildGraphNetwork(graph) {
     ...edge,
     arrows: { to: { enabled: true, scaleFactor: 0.55 } },
     color: edge.status === 'active'
-      ? { color: '#8aa5cc', highlight: '#2563eb', hover: '#4f7fc4' }
+      ? { color: '#8aa5cc', highlight: '#0066cc', hover: '#4f7fc4' }
       : { color: '#cbd5e1', highlight: '#94a3b8', hover: '#94a3b8' },
     dashes: edge.status !== 'active', width: 1.2,
-    font: { color: '#64748b', size: 9, background: '#ffffff', strokeWidth: 0, align: 'middle' },
+    font: { color: '#616167', size: 9, background: '#ffffff', strokeWidth: 0, align: 'middle' },
     smooth: { enabled: true, type: 'dynamic', roundness: 0.3 }
   }));
   state.graphNetwork = new window.vis.Network(canvas, {
@@ -2603,14 +2686,25 @@ function renderSchemas() {
     ['每轮注入', effective.filter((item) => item.pinned).length]
   ].map(([label, value]) => `<div class="metric"><span>${label}</span><strong>${value}</strong></div>`).join('');
   $('#schemaTable').innerHTML = filtered.length ? `
-    <table class="data-table schema-table"><thead><tr><th style="width:28%">字段</th><th style="width:13%">分类</th><th style="width:13%">归属</th><th style="width:15%">类型 / 作用域</th><th style="width:15%">更新策略</th><th style="width:9%">注入</th><th style="width:7%;text-align:right">操作</th></tr></thead>
-      <tbody>${filtered.map((item) => `<tr>
-        <td><span class="cell-main">${escapeHtml(item.label)}</span><code>${escapeHtml(item.key)}</code><span class="cell-sub schema-description"><b>字段说明</b>${escapeHtml(item.description || '暂无说明')}</span><span class="cell-sub schema-extraction-note"><b>抽取说明</b>${escapeHtml(item.extraction_instruction || item.description || '未配置')}</span></td>
-        <td>${escapeHtml(item.category)}</td><td><span class="badge ${item.scenario_type === 'all' ? '' : 'blue'}">${item.scenario_type === 'all' ? '共享基线' : '当前场景'}</span></td>
-        <td><span class="cell-main">${escapeHtml(item.value_type)}</span><span class="cell-sub">${escapeHtml(item.scope)}</span></td>
-        <td><code>${escapeHtml(item.extraction_mode)}</code></td><td>${item.pinned ? '<span class="badge blue">每轮</span>' : '<span class="badge">按需</span>'}</td>
-        <td><div class="row-actions">${isAdmin() ? `<button class="icon-button edit-schema" data-id="${item.id}" title="编辑"><i data-lucide="pencil"></i></button>` : '<span class="badge">只读</span>'}</div></td>
-      </tr>`).join('')}</tbody></table>` : emptyState('list-filter', '没有匹配的字段');
+    <div class="schema-records">${filtered.map((item) => `
+      <article class="memory-record">
+        <details>
+          <summary>
+            <span class="memory-field">${escapeHtml(item.label)}</span>
+            <span class="schema-summary">${escapeHtml(item.category)} · ${item.pinned ? '每轮注入' : '按需注入'}</span>
+            <i data-lucide="chevron-right"></i>
+          </summary>
+          <div class="memory-provenance">
+            <code>${escapeHtml(item.key)}</code>
+            <span>${item.scenario_type === 'all' ? '共享基线' : '当前场景'}</span>
+            <span>类型 ${escapeHtml(item.value_type)}</span><span>作用域 ${escapeHtml(item.scope)}</span>
+            <span>更新策略 ${escapeHtml(item.extraction_mode)}</span>
+            <p><b>字段说明</b>${escapeHtml(item.description || '暂无说明')}</p>
+            <p><b>抽取说明</b>${escapeHtml(item.extraction_instruction || item.description || '未配置')}</p>
+          </div>
+        </details>
+        ${isAdmin() ? `<button class="icon-button edit-schema" data-id="${escapeHtml(item.id)}" aria-label="编辑${escapeHtml(item.label)}" title="编辑字段"><i data-lucide="pencil"></i></button>` : ''}
+      </article>`).join('')}</div>` : emptyState('list-filter', '没有匹配的字段');
   $$('.edit-schema').forEach((button) => button.addEventListener('click', () => editSchema(button.dataset.id)));
   refreshIcons();
 }
@@ -2986,7 +3080,7 @@ function renderUserRoleCatalog() {
   const selectedAgent = currentAgent();
   $('#pageMeta').textContent = `${state.bootstrap.agents.length} 位角色 · 选择一段相遇`;
   $('#personaUserView').innerHTML = `
-    <header class="user-role-hero"><span class="eyebrow">CHARACTER BOOK</span><h3>想和谁继续写信？</h3><p>每个角色有自己的性格、场景与故事记忆。切换角色不会串联彼此的私密经历。</p></header>
+    <header class="user-role-hero"><span class="eyebrow">CHARACTER BOOK</span><h3>想和谁继续写信？</h3><p>选择角色，继续上一次对话。</p></header>
     <div class="user-role-grid">${state.bootstrap.agents.filter((agent) => agent.enabled).map((agent) => {
       const scene = sceneForAgent(agent);
       const selected = agent.id === selectedAgent?.id;
@@ -3420,7 +3514,7 @@ function renderUserAdventureView() {
   $('#automationUserView').innerHTML = `
     <header class="user-adventure-hero" style="--adventure-color:${escapeHtml(agent?.avatar_color || '#2563eb')}">
       <span class="adventure-avatar" style="background:${escapeHtml(agent?.avatar_color || '#2563eb')}">${escapeHtml(agent?.name?.slice(0, 1) || '角')}</span>
-      <div><span class="eyebrow">STORY & KEEPSAKES</span><h3>${escapeHtml(agent?.name || '角色')}与你的剧情与道具</h3><p>故事会根据你们真实建立的关系和选择逐步打开。</p></div>
+      <div><span class="eyebrow">STORY & KEEPSAKES</span><h3>${escapeHtml(agent?.name || '角色')}与你的剧情与道具</h3><p>查看已解锁的篇章与道具。</p></div>
       <div class="adventure-tally"><span><strong>${unlockedPlots.length}</strong>剧情</span><span><strong>${unlockedProps.length}</strong>道具</span></div>
     </header>
     <section class="user-plot-section"><header><div><span class="eyebrow">CHAPTERS</span><h4>已经打开的篇章</h4></div></header>
@@ -4479,13 +4573,74 @@ $('#logoutButton').addEventListener('click', async () => {
 $('#releaseNotesButton').addEventListener('click', openReleaseNotes);
 
 $$('.nav-item').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.page)));
-$$('[data-portal-mode]').forEach((button) => button.addEventListener('click', () => switchPortalMode(button.dataset.portalMode)));
+$$('button[data-portal-mode]').forEach((button) => button.addEventListener('click', () => switchPortalMode(button.dataset.portalMode)));
 $('#userSelect').addEventListener('change', async (event) => { state.currentUserId = event.target.value; await switchContext(); });
 $('#agentSelect').addEventListener('change', async (event) => { state.currentAgentId = event.target.value; await switchContext(); });
 $('#memoryUserSelect').addEventListener('change', async (event) => { state.currentUserId = event.target.value; await switchContext(); });
 $('#memoryAgentSelect').addEventListener('change', async (event) => { state.currentAgentId = event.target.value; await switchContext(); });
 $('#usersAddButton').addEventListener('click', addUser);
+// The tool menus and history start closed at every width.
+const historySheet = $('#historySheet');
+$('#openConversationList').addEventListener('click', () => {
+  historySheet.showModal();
+  $('#conversationSearch').focus({ preventScroll: true });
+});
+const moreNavigation = $('#moreNavigation');
+const mobileMenu = $('#studioSidebar');
+function toggleMenu(open) {
+  mobileMenu.classList.toggle('show-all', open);
+  moreNavigation.setAttribute('aria-expanded', String(open));
+  $('span', moreNavigation).textContent = open ? '收起' : '更多';
+}
+moreNavigation.addEventListener('click', () => toggleMenu(!mobileMenu.classList.contains('show-all')));
+document.addEventListener('click', (event) => {
+  if (mobileMenu.classList.contains('show-all') && event.target.closest('button') !== moreNavigation) toggleMenu(false);
+});
+const navigationButton = $('#navToggle');
+navigationButton.addEventListener('click', () => {
+  const collapsed = $('#app').classList.toggle('compact-nav');
+  navigationButton.setAttribute('aria-expanded', String(!collapsed));
+  navigationButton.title = collapsed ? '展开导航' : '收起导航';
+  navigationButton.setAttribute('aria-label', navigationButton.title);
+  requestAnimationFrame(drawStoryTreeEdges);
+});
+for (const button of $$('.nav-item')) button.title = button.getAttribute('aria-label');
+document.addEventListener('click', (event) => {
+  for (const menu of $$('.tool-menu[open]')) {
+    if (!menu.contains(event.target) || event.target.closest('button')) menu.open = false;
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (mobileMenu.classList.contains('show-all')) {
+    toggleMenu(false);
+    moreNavigation.focus();
+  }
+  const menu = $('.tool-menu[open]');
+  if (menu) {
+    menu.open = false;
+    $('summary', menu).focus();
+  }
+});
+$$('[data-prompt]').forEach((button) => button.addEventListener('click', () => {
+  const input = $('#messageInput');
+  if (input.disabled) return;
+  if (!input.value) {
+    input.value = button.dataset.prompt;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  input.focus();
+}));
+historySheet.addEventListener('click', (event) => {
+  if (event.target === historySheet) historySheet.close();
+});
+window.matchMedia('(max-width: 720px)').addEventListener('change', () => historySheet.close());
+$('#closeConversationList').addEventListener('click', () => historySheet.close());
+$('#conversationSearch').addEventListener('input', renderConversations);
+$('#newFromHistory').addEventListener('click', () => $('#newConversationButton').click());
 $('#newConversationButton').addEventListener('click', () => {
+  historySheet.close();
+  $('#conversationSearch').value = '';
   clearChatView();
   if (state.currentConversationId) state.previousConversationId = state.currentConversationId;
   state.currentConversationId = '';
@@ -4527,8 +4682,24 @@ $('#attachmentInput').addEventListener('change', (event) => uploadAttachments(ev
 $('#memoryExtractionButton').addEventListener('click', extractMemoryNow);
 $('#unlockedPropsButton').addEventListener('click', openUnlockedProps);
 $('#unlockedPlotsButton').addEventListener('click', openUnlockedPlots);
+// On mobile Safari the keyboard shrinks the visual viewport, not the page.
+if (window.visualViewport) {
+  const viewport = window.visualViewport;
+  const input = $('#messageInput');
+  const app = $('#app');
+  function positionComposer() {
+    const distance = window.innerHeight - viewport.height - viewport.offsetTop;
+    const keyboard = input === document.activeElement && viewport.scale === 1 && distance > 100;
+    app.toggleAttribute('data-keyboard', keyboard);
+    app.style.setProperty('--keyboard-gap', keyboard ? `${distance}px` : '0px');
+  }
+  input.addEventListener('focus', positionComposer);
+  input.addEventListener('blur', positionComposer);
+  viewport.addEventListener('resize', positionComposer);
+  viewport.addEventListener('scroll', positionComposer);
+}
 $('#messageInput').addEventListener('keydown', (event) => {
-  if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); $('#composerForm').requestSubmit(); }
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); $('#composerForm').requestSubmit(); }
 });
 $('#messageInput').addEventListener('input', (event) => {
   event.target.style.height = 'auto';
@@ -4653,6 +4824,8 @@ $$('[data-config-link]').forEach((link) => link.addEventListener('click', async 
   await navigate(page);
   const target = $(link.dataset.jumpTarget);
   if (target) {
+    const menu = target.closest('.tool-menu');
+    if (menu) menu.open = true;
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     target.classList.add('source-highlight');
     setTimeout(() => target.classList.remove('source-highlight'), 5000);

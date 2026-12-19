@@ -27,6 +27,12 @@ Open Character Memory 是一个面向角色陪聊、AI 教育等多轮场景的�
 - **可观测与可评测**：Trace 展示完整 Prompt、记忆注入、召回证据、模型/工具循环与轮后写入，仓库附带离线回归评测。
 - **Headless 记忆契约**：新增 `observe / recall / expand / mutate / forget` 原子 API、持久化抽取队列、TypeScript SDK、Pi/通用适配器和只读 MCP Server，现有 Studio 功能保持兼容。
 
+## 工作台导航
+
+- 在「角色对话」中点角色名切换角色。用「最近对话」搜索标题或最近一条消息，用「新建对话」打开输入区。右上角的更多选项提供对话 Trace、版本说明和有权限的模型检查入口。
+- 在「记忆查询」中点击用户名与角色名，查看记忆范围和处理状态。按分类筛选或直接搜索字段、键名和当前值，展开一行查看来源、类型及版本。在「记忆设置」中展开字段查看作用域、更新策略和抽取说明。
+- 桌面可收起侧栏。手机底部「更多」可切换管理端与用户端，管理操作仍由服务端核验权限。
+
 ## 记忆整理与纠错
 
 - **活动记忆巩固**。上次处理后有新的完整对话时，后台按空闲、累计轮次和最长等待时间安排整理，生成带原文引用的跨会话主题、未完成事项和修复建议。自动整理默认空闲 15 分钟、累计 24 轮或最长等待 24 小时，并有 1 小时冷却期。手动整理仍校验新活动、对话占用、来源和每日额度。每批固定来源范围，任务通过租约、来源指纹和提交水位防止重复处理及旧结果覆盖。
@@ -43,6 +49,8 @@ Studio API 提供 `GET /api/memory/readiness`、`GET/POST /api/memory/reviews`�
 机制参考 Anthropic 的 [The components of agent memory](https://www.anthropic.com/research/components-of-agent-memory)，实现沿用本项目 SQLite 事实源、作用域隔离、原文证据及双时态纠错。
 
 统一平台部署通过 `configureMemoryMaintenanceRuntime({ capture, canRun, run })` 绑定宿主授权。启用 `PLATFORM_ENABLED` 时，宿主提供 `lib/platform.js` 中的 `capturePlatformJob`、只读 `hasPlatformJob` 和 `withPlatformJob`。后台授权与实际会话范围一起保存，缺授权时等待新的已登录对话。
+
+平台陪聊的原话节选可追溯至事件、独立声明或整理事项。服务在同一用户与角色空间内复查证据归属、撤回状态和记录时间。级联按当前问题选择待跟进事项，双工建连只考虑本人明确希望接续的事项。字段与兼容边界见[陪聊角色记忆](docs/platform-companion-memory.md)。
 
 ## Headless Memory Runtime
 

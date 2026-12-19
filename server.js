@@ -59,7 +59,7 @@ import {
   expandMemory, forgetMemory, getMemoryJob, getMemoryServiceCapabilities, mutateMemory,
   observeMemory, recallMemory, startMemoryJobWorker, stopMemoryJobWorker
 } from './lib/memory-service.js';
-import { bindCompanionMemory, companionMemoryLibrary, isCompanionMemoryDelegation, validateCompanionMemoryScope } from './lib/platform-companion-memory.js';
+import { bindCompanionMemory, companionMemoryLibrary, companionRecall, isCompanionMemoryDelegation, validateCompanionMemoryScope } from './lib/platform-companion-memory.js';
 import { getTrace, listTraces } from './lib/trace.js';
 import { parseSkillPackage } from './lib/skill-package.js';
 import { listPlots, listProps, listTools, listTriggers } from './lib/triggers.js';
@@ -1955,7 +1955,8 @@ async function handleApi(request, response, url) {
   if (pathname === '/v1/memory/recall' && method === 'POST') {
     const body = await readBody(request);
     body.scope = memoryScopeWithAccess(principal, body.scope);
-    sendJson(response, 200, await recallMemory(body));
+    const pack = await recallMemory(body);
+    sendJson(response, 200, isCompanionMemoryDelegation(principal) ? companionRecall(principal, body, pack) : pack);
     return;
   }
   if (pathname === '/v1/memory/expand' && method === 'POST') {

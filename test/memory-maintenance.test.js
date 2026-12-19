@@ -845,3 +845,51 @@ test('captured scope actors are restored for generation and missing retry author
     assert.equal(storage.getStore(), undefined);
   } finally { maintenance.configureMemoryMaintenanceRuntime({}); }
 });
+
+test('companion followups require a fresh user quote, a topical request or explicit next-session consent', async () => {
+  const { bindCompanionMemory, companionRecall } = await import('../lib/platform-companion-memory.js');
+  const { createHash } = await import('node:crypto');
+  const principal = { userId: 'user_xiaoyu', platformTenantId: 'team', platformUserId: 'alice',
+    platformDelegated: true, delegationSource: 'voice' };
+  const agentId = 'chat_' + createHash('sha256').update(['team','alice','hiking'].join('\0')).digest('hex').slice(0,32);
+  const { scope } = bindCompanionMemory(principal, { tenantId: 'maintenance-test', subjectId: principal.userId,
+    roleId: 'hiking', agentId, spaceId: agentId, branchId: 'main' });
+  const recall = (query, session = false) => companionRecall(principal, { scope, options: session ? { continuity: 'session' } : {} },
+    Object.freeze({ query, facts: [], events: [], relations: [] }));
+  const record = async (content, createdAt = new Date().toISOString()) => {
+    const receipt = await observeMemory({ scope, idempotencyKey: uid('hiking'), extractionMode: 'async',
+      messages: [{ role: 'user', content, createdAt }, { role: 'assistant', content: '我建议试试冲浪。' }] });
+    // Supply a completed extraction boundary independently of the model fixture.
+    db.prepare("UPDATE memory_observations SET status='completed' WHERE id=?").run(receipt.id);
+    db.prepare("UPDATE memory_jobs SET status='succeeded' WHERE observation_id=?").run(receipt.id);
+    return receipt.evidenceIds;
+  };
+  const [hike, reply] = await record('海边徒步路线还没选好，下次接着聊。');
+  const [trip] = await record('我还需要去博物馆预约。');
+  const [stale] = await record('摄影展没去成，下次接着聊。', new Date(Date.now() - 8 * 86400_000).toISOString());
+  const run = await queued(scope, Date.now());
+  const item = (title, id, status = 'open') => ({ title, description: title, sourceMessageIds: [id], status });
+  const result = await processMemoryMaintenanceRun(run.id, { generate: async () => generated({ openItems: [
+    item('海边徒步路线', hike), item('冲浪', reply), item('摄影展', stale), item('博物馆预约', trip),
+    item('旅行保险', hike, 'cancelled'), item('旅行安排', hike, 'completed')
+  ] }) });
+  assert.equal(result.status, 'succeeded');
+  const selected = recall('上次的徒步路线怎么样？');
+  assert.deepEqual(selected.followups, [{ text: '海边徒步路线' }]);
+  assert.equal(selected.sources.length, 1);
+  assert.equal(selected.sources[0].quote, '海边徒步路线还没选好，下次接着聊。'.normalize('NFKC'));
+  assert.equal(selected.sources[0].speaker, 'user');
+  assert.equal(selected.sources[0].eventId, '');
+  assert.deepEqual(recall('本次会话', true).followups, selected.followups);
+  assert.deepEqual(recall('博物馆预约').followups, [{ text: '博物馆预约' }]);
+  for (const q of ['冲浪','摄影展','旅行安排','明天有什么计划','周末天气','别再提徒步路线','下次别再聊海边徒步','不要下次继续聊海边徒步','继续上次聊的画展','海边徒步已经完成']) {
+    assert.deepEqual(recall(q).followups, [], q);
+  }
+  // A new cancellation should take effect before extraction or maintenance.
+  await observeMemory({ scope, idempotencyKey: uid('cancel'), extractionMode: 'async',
+    messages: [{ role: 'user', content: '海边徒步取消，别再提。' }] });
+  assert.deepEqual(recall('徒步路线').followups, []);
+  assert.deepEqual(recall('本次会话', true).sources, []);
+  db.prepare("UPDATE memory_observation_messages SET content='已更正' WHERE id=?").run(hike);
+  assert.deepEqual(maintenance.currentOpenItems(scope), []);
+});
